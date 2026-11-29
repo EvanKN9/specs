@@ -109,13 +109,27 @@ def parse_verified_at(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
-def database_name() -> str | None:
-    return make_url(get_database_url()).database
+def database_url_target(database_url: str | None = None):
+    """Return the configured URL target without exposing credentials."""
+    return make_url(database_url or get_database_url())
 
 
-def validate_database_target() -> None:
-    if database_name() != EXPECTED_DATABASE:
-        raise RuntimeError(f"Refusing import: configured database must be {EXPECTED_DATABASE}.")
+def validate_database_target(database_url: str | None = None) -> None:
+    """Allow only the local development DB or the Supabase Session pooler."""
+    target = database_url_target(database_url)
+    if target.database == EXPECTED_DATABASE:
+        return
+    if (
+        target.database == "postgres"
+        and target.host is not None
+        and target.host.endswith(".pooler.supabase.com")
+        and target.port == 5432
+    ):
+        return
+    raise RuntimeError(
+        "Refusing import: configured database must be local specs_dev or the Supabase "
+        "Session pooler database postgres on port 5432."
+    )
 
 
 def make_component(

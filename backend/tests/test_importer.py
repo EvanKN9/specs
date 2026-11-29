@@ -15,6 +15,7 @@ from backend.scripts.import_components import (
     import_dataset,
     import_supplemental_dataset,
     load_json,
+    validate_database_target,
 )
 
 
@@ -173,3 +174,17 @@ def test_import_fails_loudly_for_missing_or_duplicate_source_keys() -> None:
         with pytest.raises(ValueError, match="Duplicate stable import key"):
             import_dataset(duplicate_id, session)
     engine.dispose()
+
+
+def test_import_target_allows_only_local_or_supabase_session_pooler() -> None:
+    validate_database_target("postgresql+psycopg://user:password@localhost:5432/specs_dev")
+    validate_database_target(
+        "postgresql+psycopg://user:password@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
+    )
+
+    with pytest.raises(RuntimeError, match="Session pooler"):
+        validate_database_target("postgresql+psycopg://user:password@localhost:5432/postgres")
+    with pytest.raises(RuntimeError, match="Session pooler"):
+        validate_database_target(
+            "postgresql+psycopg://user:password@aws-0-us-west-2.pooler.supabase.com:6543/postgres"
+        )
