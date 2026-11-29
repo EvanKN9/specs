@@ -9,4 +9,9 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8000',
     },
   },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.spec.{js,jsx}'],
+    setupFiles: ['./src/test/setup.js'],
+  },
 })
