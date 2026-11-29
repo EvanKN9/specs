@@ -26,6 +26,11 @@ def normalize_database_url(database_url: str | None) -> str | None:
     return database_url
 
 
+def normalize_supabase_url(supabase_url: str | None) -> str | None:
+    """Remove a trailing slash so derived Supabase endpoints are stable."""
+    return supabase_url.rstrip("/") if supabase_url else None
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime settings with safe local-development defaults."""
@@ -34,6 +39,18 @@ class Settings:
     api_v1_prefix: str
     frontend_origins: list[str]
     database_url: str | None
+    supabase_url: str | None = None
+    supabase_jwt_audience: str = "authenticated"
+
+    @property
+    def supabase_issuer(self) -> str:
+        if not self.supabase_url:
+            raise RuntimeError("SUPABASE_URL is required for token verification.")
+        return f"{self.supabase_url}/auth/v1"
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        return f"{self.supabase_issuer}/.well-known/jwks.json"
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -47,4 +64,6 @@ class Settings:
                 )
             ),
             database_url=normalize_database_url(os.getenv("DATABASE_URL")),
+            supabase_url=normalize_supabase_url(os.getenv("SUPABASE_URL")),
+            supabase_jwt_audience=os.getenv("SUPABASE_JWT_AUDIENCE", "authenticated"),
         )
