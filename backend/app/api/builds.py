@@ -1,11 +1,9 @@
 """Deterministic build recommendation API."""
 
-from decimal import Decimal
-from enum import Enum
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..db.session import get_session
@@ -15,6 +13,12 @@ from ..domain.recommendation import (
     RecommendationPreferences,
     RecommendationService,
 )
+from ..application.recommendation_tool import (
+    GamingResolution,
+    RecommendationRequest,
+    WifiPreference,
+    Workload,
+)
 from ..models.component import ComponentCategory
 from ..repositories.components import ComponentRepository
 from .compatibility import CompatibilityCheckResponse, _rule_response
@@ -23,40 +27,6 @@ from .components import ComponentResponse, _to_response
 router = APIRouter(prefix="/builds", tags=["builds"])
 repository = ComponentRepository()
 service = RecommendationService()
-
-
-class Workload(str, Enum):
-    GAMING = "gaming"
-    DEVELOPMENT = "development"
-    CONTENT_CREATION = "content_creation"
-    PRODUCTIVITY = "productivity"
-    GENERAL = "general"
-
-
-class WifiPreference(str, Enum):
-    ANY = "any"
-    PREFERRED = "preferred"
-    REQUIRED = "required"
-
-
-class GamingResolution(str, Enum):
-    P1080 = "1080p"
-    P1440 = "1440p"
-    K4 = "4k"
-
-
-class RecommendationRequest(BaseModel):
-    budget_usd: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    workload: Workload
-    minimum_storage_gb: int = Field(default=1000, ge=1, le=100000)
-    wifi_preference: WifiPreference = WifiPreference.ANY
-    gaming_resolution: GamingResolution | None = None
-
-    @model_validator(mode="after")
-    def validate_resolution(self) -> "RecommendationRequest":
-        if self.workload is Workload.GAMING and self.gaming_resolution is None:
-            raise ValueError("gaming_resolution is required for the gaming workload")
-        return self
 
 
 class RecommendationResponse(BaseModel):
