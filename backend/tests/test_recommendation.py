@@ -81,6 +81,48 @@ def test_recommendation_rejects_infeasible_budget_and_unavailable_wifi_requireme
         assert "wi-fi" in str(exc).lower()
 
 
+def test_recommendation_excludes_invalid_required_physical_specifications() -> None:
+    components = catalog()
+    for component in components:
+        if component.category is ComponentCategory.CPU:
+            component.specifications["tdp_w"] = -100
+        elif component.category is ComponentCategory.GPU:
+            component.specifications.update(tgp_w=-100, psu_min_w=-100)
+        elif component.category is ComponentCategory.PSU:
+            component.specifications["wattage_w"] = 0
+
+    try:
+        RecommendationService().recommend(
+            components,
+            RecommendationPreferences(Decimal("1000"), "gaming", 1000, "any", "1440p"),
+        )
+        assert False, "expected invalid physical specifications to be excluded"
+    except RecommendationInfeasible as exc:
+        assert "cpu" in str(exc).lower()
+        assert "gpu" in str(exc).lower()
+        assert "psu" in str(exc).lower()
+
+
+def test_recommendation_excludes_invalid_power_specifications() -> None:
+    components = catalog()
+    by_source_id = {component.source_id: component for component in components}
+    for source_id in ("cpu-entry", "cpu-high"):
+        by_source_id[source_id].specifications["tdp_w"] = -1
+    for source_id in ("gpu-mid", "gpu-high"):
+        by_source_id[source_id].specifications.update({"tgp_w": -1, "psu_min_w": -1})
+    for source_id in ("psu-600", "psu-850"):
+        by_source_id[source_id].specifications["wattage_w"] = 0
+
+    try:
+        RecommendationService().recommend(
+            components,
+            RecommendationPreferences(Decimal("1000"), "gaming", 1000, "any", "1440p"),
+        )
+        assert False, "expected invalid power candidates to be excluded"
+    except RecommendationInfeasible:
+        pass
+
+
 def test_recommendation_api_returns_complete_explainable_build() -> None:
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",

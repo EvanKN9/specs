@@ -7,6 +7,7 @@ from typing import Any, Iterable
 from uuid import UUID
 
 from ..models.component import Component, ComponentCategory
+from .specifications import is_finite_positive_number, is_valid_specification
 
 
 class CompatibilityStatus(str, Enum):
@@ -61,6 +62,7 @@ def _incomplete(
     message: str,
     components: list[Component],
     missing: list[str],
+    details: dict[str, Any] | None = None,
 ) -> RuleResult:
     return RuleResult(
         rule,
@@ -68,6 +70,7 @@ def _incomplete(
         message,
         [component.id for component in components],
         missing,
+        details or {},
     )
 
 
@@ -189,27 +192,42 @@ class CompatibilityEngine:
             return _unknown("psu_power_budget", "Power sizing needs one CPU, at least one GPU, and one PSU.", cpus + gpus + psus)
         cpu, psu = cpus[0], psus[0]
         missing = []
+        invalid = []
         cpu_power = _spec(cpu, "tdp_w")
-        if not isinstance(cpu_power, (int, float)):
+        if not is_finite_positive_number(cpu_power):
             missing.append(_missing(cpu, "tdp_w"))
+            if cpu_power is not None:
+                invalid.append(_missing(cpu, "tdp_w"))
         gpu_power = 0
         gpu_minimum = 0
         for gpu in gpus:
             tgp = _spec(gpu, "tgp_w")
             minimum = _spec(gpu, "psu_min_w")
-            if not isinstance(tgp, (int, float)):
+            if not is_finite_positive_number(tgp):
                 missing.append(_missing(gpu, "tgp_w"))
+                if tgp is not None:
+                    invalid.append(_missing(gpu, "tgp_w"))
             else:
                 gpu_power += tgp
-            if not isinstance(minimum, (int, float)):
+            if not is_finite_positive_number(minimum):
                 missing.append(_missing(gpu, "psu_min_w"))
+                if minimum is not None:
+                    invalid.append(_missing(gpu, "psu_min_w"))
             else:
                 gpu_minimum = max(gpu_minimum, minimum)
         psu_wattage = _spec(psu, "wattage_w")
-        if not isinstance(psu_wattage, (int, float)):
+        if not is_finite_positive_number(psu_wattage):
             missing.append(_missing(psu, "wattage_w"))
+            if psu_wattage is not None:
+                invalid.append(_missing(psu, "wattage_w"))
         if missing:
-            return _incomplete("psu_power_budget", "Power compatibility cannot be fully evaluated because power specifications are missing.", [cpu, *gpus, psu], missing)
+            return _incomplete(
+                "psu_power_budget",
+                "Power compatibility cannot be fully evaluated because power specifications are missing or invalid.",
+                [cpu, *gpus, psu],
+                missing,
+                {"invalid_specifications": sorted(invalid)},
+            )
         estimated = cpu_power + gpu_power + 150
         required = max(ceil(estimated * 1.2), gpu_minimum)
         details = {"estimated_system_power_w": estimated, "required_psu_w": required, "psu_wattage_w": psu_wattage}
@@ -224,12 +242,12 @@ class CompatibilityEngine:
             return _unknown("gpu_case_length", "GPU length needs at least one GPU and one case.", gpus + cases)
         case = cases[0]
         clearance = _spec(case, "max_gpu_length_mm")
-        missing = [_missing(case, "max_gpu_length_mm")] if not isinstance(clearance, (int, float)) else []
+        missing = [_missing(case, "max_gpu_length_mm")] if not is_finite_positive_number(clearance) else []
         for gpu in gpus:
             length = _spec(gpu, "length_mm")
-            if not isinstance(length, (int, float)):
+            if not is_finite_positive_number(length):
                 missing.append(_missing(gpu, "length_mm"))
-            elif isinstance(clearance, (int, float)) and length > clearance:
+            elif is_finite_positive_number(clearance) and length > clearance:
                 return RuleResult("gpu_case_length", CompatibilityStatus.INCOMPATIBLE, f"GPU length {length}mm exceeds case clearance {clearance}mm.", [component.id for component in [*gpus, case]])
         if missing:
             return _incomplete("gpu_case_length", "GPU and case physical fit cannot be fully evaluated because length data is missing.", [*gpus, case], missing)
@@ -251,9 +269,9 @@ class CompatibilityEngine:
             missing.append(_missing(cooler, "socket_support"))
         if not cpu_socket:
             missing.append(_missing(cpu, "socket"))
-        if not isinstance(height, (int, float)):
+        if not is_finite_positive_number(height):
             missing.append(_missing(cooler, "height_mm"))
-        if not isinstance(clearance, (int, float)):
+        if not is_finite_positive_number(clearance):
             missing.append(_missing(case, "max_cpu_cooler_mm"))
         if missing:
             return _incomplete("cpu_cooler_fit", "CPU cooler fit cannot be fully evaluated because socket or height data is missing.", [cpu, cooler, case], missing)
@@ -271,7 +289,7 @@ class CompatibilityEngine:
             return _unknown("storage_interface", "Storage interface needs one motherboard and at least one storage device.", boards + storage)
         board = boards[0]
         m2_slots = _spec(board, "m2_slots")
-        missing = [_missing(board, "m2_slots")] if not isinstance(m2_slots, int) else []
+        missing = [_missing(board, "m2_slots")] if not is_valid_specification("m2_slots", m2_slots) else []
         nvme_count = 0
         for device in storage:
             interface = _spec(device, "interface")

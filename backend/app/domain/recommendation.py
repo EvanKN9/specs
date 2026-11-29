@@ -6,6 +6,7 @@ from typing import Any
 
 from ..models.component import Component, ComponentCategory
 from .compatibility import CompatibilityEngine, CompatibilityResult, CompatibilityStatus
+from .specifications import REQUIRED_SPECIFICATIONS, is_valid_required_specification
 
 
 class RecommendationInfeasible(ValueError):
@@ -139,22 +140,15 @@ class RecommendationService:
         preferences: RecommendationPreferences,
     ) -> dict[ComponentCategory, list[Component]]:
         result: dict[ComponentCategory, list[Component]] = {category: [] for category in ComponentCategory}
-        required_fields = {
-            ComponentCategory.CPU: ("socket", "supported_chipsets", "tdp_w"),
-            ComponentCategory.MOTHERBOARD: ("socket", "chipset", "form_factor", "ram_type", "m2_slots"),
-            ComponentCategory.MEMORY: ("ram_type", "capacity_gb"),
-            ComponentCategory.STORAGE: ("interface", "capacity_gb"),
-            ComponentCategory.GPU: ("tgp_w", "psu_min_w", "length_mm"),
-            ComponentCategory.PSU: ("wattage_w",),
-            ComponentCategory.CASE: ("supports_form_factors", "max_gpu_length_mm", "max_cpu_cooler_mm"),
-            ComponentCategory.CPU_COOLER: ("socket_support", "height_mm"),
-        }
         for component in components:
             if component.price is None or not component.price_is_illustrative:
                 continue
-            specs = component.specifications
-            if any(specs.get(field) in (None, "", []) for field in required_fields[component.category]):
+            if any(
+                not is_valid_required_specification(component, field)
+                for field in REQUIRED_SPECIFICATIONS[component.category]
+            ):
                 continue
+            specs = component.specifications
             if component.category is ComponentCategory.STORAGE and specs.get("capacity_gb", 0) < preferences.minimum_storage_gb:
                 continue
             result[component.category].append(component)

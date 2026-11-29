@@ -1,3 +1,4 @@
+import math
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -72,6 +73,22 @@ def test_socket_and_power_conflicts_are_incompatible() -> None:
     assert next(rule for rule in result.rules if rule.rule == "psu_power_budget").status is CompatibilityStatus.INCOMPATIBLE
 
 
+def test_invalid_power_values_do_not_produce_compatible_result() -> None:
+    for invalid in (-1, 0, True, math.nan, math.inf):
+        result = CompatibilityEngine().check(
+            complete_components(
+                {
+                    ComponentCategory.CPU: {"tdp_w": invalid},
+                    ComponentCategory.GPU: {"tgp_w": invalid, "psu_min_w": invalid},
+                    ComponentCategory.PSU: {"wattage_w": invalid},
+                }
+            )
+        )
+
+        assert result.status is not CompatibilityStatus.COMPATIBLE
+        assert next(rule for rule in result.rules if rule.rule == "psu_power_budget").status is not CompatibilityStatus.COMPATIBLE
+
+
 def test_missing_critical_specification_is_incomplete() -> None:
     result = CompatibilityEngine().check(
         complete_components({ComponentCategory.GPU: {"length_mm": None}})
@@ -81,6 +98,28 @@ def test_missing_critical_specification_is_incomplete() -> None:
     gpu_rule = next(rule for rule in result.rules if rule.rule == "gpu_case_length")
     assert gpu_rule.status is CompatibilityStatus.INCOMPLETE
     assert "gpu.length_mm" in gpu_rule.missing_specifications
+
+
+def test_invalid_power_specifications_are_not_compatible() -> None:
+    result = CompatibilityEngine().check(
+        complete_components(
+            {
+                ComponentCategory.CPU: {"tdp_w": -100},
+                ComponentCategory.GPU: {"tgp_w": -100, "psu_min_w": -100},
+                ComponentCategory.PSU: {"wattage_w": 0},
+            }
+        )
+    )
+
+    power_rule = next(rule for rule in result.rules if rule.rule == "psu_power_budget")
+    assert result.status is not CompatibilityStatus.COMPATIBLE
+    assert power_rule.status is CompatibilityStatus.INCOMPLETE
+    assert set(power_rule.details["invalid_specifications"]) == {
+        "cpu.tdp_w",
+        "gpu.tgp_w",
+        "gpu.psu_min_w",
+        "psu.wattage_w",
+    }
 
 
 def test_partial_configuration_is_unknown() -> None:
