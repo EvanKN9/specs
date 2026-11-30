@@ -106,7 +106,7 @@ export function toRecommendationRequest(preferences) {
     budget_usd: Number(preferences.budget),
     workload: preferences.workload === 'creation' ? 'content_creation' : preferences.workload,
     minimum_storage_gb: Number(preferences.storageGb),
-    wifi_preference: preferences.wifiRequired ? 'required' : 'any',
+    wifi_preference: 'any',
     ...(preferences.workload === 'gaming' ? { gaming_resolution: preferences.resolution === '4K' ? '4k' : preferences.resolution } : {}),
   }
 }

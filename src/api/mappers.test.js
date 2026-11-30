@@ -73,3 +73,7 @@ test('uses component names and power-rule details in compatibility results', () 
 test('maps frontend preferences to the backend contract', () => {
   assert.deepEqual(toRecommendationRequest({ budget: '1500', workload: 'creation', storageGb: '2000', wifiRequired: false, resolution: '1440p' }), { budget_usd: 1500, workload: 'content_creation', minimum_storage_gb: 2000, wifi_preference: 'any' })
 })
+
+test('does not submit the unsupported required Wi-Fi preference from stale frontend state', () => {
+  assert.equal(toRecommendationRequest({ budget: '1500', workload: 'gaming', storageGb: '2000', wifiRequired: true, resolution: '1440p' }).wifi_preference, 'any')
+})
