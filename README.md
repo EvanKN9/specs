@@ -1,6 +1,6 @@
-# PartsFoundry
+# SPECS
 
-PartsFoundry is an interactive React/Vite proof-of-concept (OPTION 2) for CS4800
+SPECS is an interactive React/Vite proof-of-concept (OPTION 2) for CS4800
 Software Engineering class project.
 
 The prototype demonstrates a guided PC-building workflow:
