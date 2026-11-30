@@ -83,6 +83,20 @@ export function mapRecommendationResponse(response) {
   }
 }
 
+export function mapAdvisorResponse(response) {
+  const status = response?.status
+  if (!['compatible', 'invalid', 'infeasible', 'unavailable'].includes(status)) {
+    throw new Error('The advisor returned an unknown response. No build was displayed.')
+  }
+  return {
+    status,
+    message: response.message || 'The advisor could not complete that request.',
+    explanation: response.explanation || null,
+    explanationSource: response.explanation_source || null,
+    build: status === 'compatible' && response.recommendation ? mapRecommendationResponse(response.recommendation) : null,
+  }
+}
+
 export function mergeRecommendationCatalog(catalog, recommendation) {
   return { ...catalog, ...(recommendation?.componentDetails || {}) }
 }

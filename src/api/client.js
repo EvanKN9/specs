@@ -35,6 +35,7 @@ export const api = {
   },
   getComponent(id) { return request(`/components/${id}`) },
   recommend(preferences) { return request('/builds/recommend', { method: 'POST', body: JSON.stringify(preferences) }) },
+  advise(prompt) { return request('/advisor', { method: 'POST', body: JSON.stringify({ prompt }) }) },
   checkCompatibility(componentIds) { return request('/compatibility/check', { method: 'POST', body: JSON.stringify({ component_ids: componentIds }) }) },
 }
 
