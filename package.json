@@ -9,14 +9,18 @@
     "lint": "eslint .",
     "test": "node --test src/api/mappers.test.js src/logic/navigation.test.js src/logic/buildMetrics.test.js",
     "test:ui": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.57.0",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@types/react": "^19.2.18",

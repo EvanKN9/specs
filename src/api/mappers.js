@@ -1,5 +1,5 @@
 const categoryNames = { cpu_cooler: 'cooler' }
-const formatSpecValue = (value) => Array.isArray(value) ? value.join(', ') : value && typeof value === 'object' ? Object.entries(value).map(([key, nestedValue]) => `${titleCase(key)}: ${formatSpecValue(nestedValue)}`).join(', ') : String(value)
+const formatSpecValue = (value) => value == null || (typeof value === 'number' && !Number.isFinite(value)) ? 'Not provided' : Array.isArray(value) ? value.map(formatSpecValue).join(', ') : typeof value === 'object' ? Object.entries(value).map(([key, nestedValue]) => `${titleCase(key)}: ${formatSpecValue(nestedValue)}`).join(', ') : String(value)
 const titleCase = (value) => String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()).replace(/\bPsu\b/g, 'PSU').replace(/\bCpu\b/g, 'CPU').replace(/\bGpu\b/g, 'GPU')
 
 export function mapBackendComponent(component) {
@@ -80,6 +80,40 @@ export function mapRecommendationResponse(response) {
     compatibility: mapCompatibilityResponse(response.compatibility, componentDetails),
     workload: response.workload,
     budget: Number(response.budget_usd),
+  }
+}
+
+export function mapSavedBuildResponse(response) {
+  const selected = Object.entries(response?.components || {}).map(([category, component]) => ({
+    ...mapBackendComponent(component),
+    category: categoryNames[category] || category,
+  }))
+  const components = Object.fromEntries(selected.map((item) => [item.category, item.id]))
+  const componentDetails = Object.fromEntries(selected.map((item) => [item.id, item]))
+  return {
+    id: String(response.id),
+    name: response.name,
+    components,
+    componentDetails,
+    workload: response.workload || null,
+    budget: response.budget == null ? null : Number(response.budget),
+    revision: response.revision,
+    createdAt: response.created_at,
+    updatedAt: response.updated_at,
+  }
+}
+
+export function toSavedBuildPayload(build, name) {
+  const components = Object.fromEntries(Object.entries(build?.components || {})
+    .filter(([, id]) => typeof id === 'string' && id)
+    .map(([category, id]) => [category === 'cooler' ? 'cpu_cooler' : category, id]))
+  const workload = build?.workload === 'creation' ? 'content_creation' : build?.workload
+  const budget = Number(build?.budget)
+  return {
+    name: name || build?.name || 'Untitled build',
+    components,
+    ...(workload ? { workload } : {}),
+    ...(Number.isFinite(budget) && budget >= 0 ? { budget } : {}),
   }
 }
 

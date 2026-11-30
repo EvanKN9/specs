@@ -31,6 +31,14 @@ test('renders nested cooler specifications as readable source data', () => {
   assert.doesNotMatch(mapped.spec, /\[object Object\]/)
 })
 
+test('renders missing specifications and nested values without raw null, undefined or object text', () => {
+  const mapped = mapBackendComponent({ ...component, specifications: { psu_min_w: null, missing: undefined, cooling: [{ rating: null }], power_w: 0 } })
+  assert.match(mapped.spec, /PSU Min W: Not provided/)
+  assert.match(mapped.spec, /Cooling: Rating: Not provided/)
+  assert.match(mapped.spec, /Power W: 0/)
+  assert.doesNotMatch(mapped.spec, /\bnull\b|\bundefined\b|\[object Object\]/)
+})
+
 test('merges recommendation records missing from the paged catalog response', () => {
   const selected = ['cpu', 'gpu', 'motherboard', 'memory', 'storage', 'psu', 'case', 'cpu_cooler'].map((category, index) => ({ ...component, id: `${category}-${index}`, category }))
   const recommendation = mapRecommendationResponse({ workload: 'gaming', budget_usd: '1500', estimated_total_price_usd: '1400', score: 80, scoring_summary: {}, explanations: {}, selected_components: selected, compatibility: { status: 'compatible', rules: [], explanations: [], missing_specifications: [] } })
