@@ -15,6 +15,13 @@ def _csv(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
+def _bool(value: str | None, default: bool = False) -> bool:
+    """Parse a small, explicit boolean environment setting."""
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime settings with safe local-development defaults."""
@@ -23,6 +30,10 @@ class Settings:
     api_v1_prefix: str
     frontend_origins: list[str]
     database_url: str | None
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_timeout_seconds: float = 20.0
+    gemini_explanations_enabled: bool = False
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -36,4 +47,8 @@ class Settings:
                 )
             ),
             database_url=os.getenv("DATABASE_URL"),
+            gemini_api_key=os.getenv("GEMINI_API_KEY"),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"),
+            gemini_timeout_seconds=float(os.getenv("GEMINI_TIMEOUT_SECONDS", "20")),
+            gemini_explanations_enabled=_bool(os.getenv("GEMINI_ENABLE_EXPLANATIONS")),
         )
