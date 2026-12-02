@@ -25,7 +25,7 @@ Copy the safe example configuration if you want a local `.env` reference:
 Copy-Item backend\.env.example backend\.env
 ```
 
-The application currently reads configuration from environment variables. The example values are also the built-in defaults, so no `.env` loader or credentials are required for this milestone.
+The application reads configuration from environment variables and `backend\.env`. The example contains placeholders only; a real `DATABASE_URL` is required for database commands.
 
 ## Run the backend
 
@@ -39,18 +39,32 @@ The API is available at `http://127.0.0.1:8000`, and the health endpoint is `htt
 
 ## Database migrations
 
-Set `DATABASE_URL` in `backend\.env` or the current PowerShell session. Use the local `specs_dev` database only. The committed example uses a placeholder password and must not be used as a real credential.
+Set `DATABASE_URL` in `backend\.env` or the current PowerShell session. The committed example uses a placeholder password and must not be used as a real credential.
 
-Verify the configured database name without printing the full URL:
+### Supabase PostgreSQL
 
-```powershell
-python -c "from backend.app.config import Settings; from sqlalchemy.engine import make_url; print(make_url(Settings.from_environment().database_url).database)"
-```
+Use the **Session pooler** connection string from the Supabase dashboard on port `5432`; do not use the transaction-mode pooler on port `6543`. On the free plan, Supabase's direct database connection is IPv6-only, so the Session pooler is the compatible choice for many IPv4-only development networks.
 
-The command must print:
+Use the explicit SQLAlchemy psycopg 3 URL scheme and URL-encode reserved password characters (for example, `@` becomes `%40`):
 
 ```text
-specs_dev
+postgresql+psycopg://postgres.PROJECT_REF:URL_ENCODED_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres
+```
+
+Local development may instead use `postgresql+psycopg://specs_user:PASSWORD@localhost:5432/specs_dev`. The importer accepts only that local `specs_dev` target or a Supabase Session pooler target on port `5432`.
+
+Supabase free projects have a 500 MB database limit and pause after one week of inactivity. Keep a backup of important data and expect to resume a paused project before using it again.
+
+Verify the configured host, port, and database name without printing the full URL:
+
+```powershell
+python -c "from backend.app.config import Settings; from sqlalchemy.engine import make_url; url = make_url(Settings.from_environment().database_url); print(f'host={url.host} port={url.port} database={url.database}')"
+```
+
+For local development, the command should include:
+
+```text
+database=specs_dev
 ```
 
 After that verification, apply the initial non-destructive migration:
@@ -65,11 +79,11 @@ Check the migration version:
 alembic -c backend\alembic.ini current
 ```
 
-The initial migration creates only the `components` table and Alembic’s version table. It does not reset or modify the `blog` database.
+The migrations create the `components` and Alembic version tables. The RLS migration enables PostgreSQL Row Level Security on both tables with no policies, preventing Supabase's auto-exposed REST API from reading or writing them. The FastAPI database role remains the only intended application access path.
 
 ## Import the component dataset
 
-The importer downloads `https://techfuelhq.com/data/pc-builder-parts.json`, validates the configured database name is `specs_dev`, and upserts by the source dataset name plus original component ID:
+The importer downloads `https://techfuelhq.com/data/pc-builder-parts.json`, validates the approved local or Supabase target, and upserts by the source dataset name plus original component ID. Component UUIDs are deterministic UUID5 values derived from that source identity, so fresh imports into Supabase keep stable catalog IDs:
 
 ```powershell
 python -m backend.scripts.import_components

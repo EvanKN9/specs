@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_database_url  # noqa: E402
-from app.models import Component  # noqa: E402,F401
+from app.models import Build, BuildItem, Component, User  # noqa: E402,F401
 
 
 config = context.config

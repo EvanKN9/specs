@@ -9,4 +9,18 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8000',
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          return id.includes('/node_modules/@supabase/') ? 'supabase' : undefined
+        },
+      },
+    },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.spec.{js,jsx}'],
+    setupFiles: ['./src/test/setup.js'],
+  },
 })
