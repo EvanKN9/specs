@@ -117,6 +117,20 @@ export function toSavedBuildPayload(build, name) {
   }
 }
 
+export function mapAdvisorResponse(response) {
+  const status = response?.status
+  if (!['compatible', 'invalid', 'infeasible', 'unavailable'].includes(status)) {
+    throw new Error('The advisor returned an unknown response. No build was displayed.')
+  }
+  return {
+    status,
+    message: response.message || 'The advisor could not complete that request.',
+    explanation: response.explanation || null,
+    explanationSource: response.explanation_source || null,
+    build: status === 'compatible' && response.recommendation ? mapRecommendationResponse(response.recommendation) : null,
+  }
+}
+
 export function mergeRecommendationCatalog(catalog, recommendation) {
   return { ...catalog, ...(recommendation?.componentDetails || {}) }
 }
@@ -126,7 +140,7 @@ export function toRecommendationRequest(preferences) {
     budget_usd: Number(preferences.budget),
     workload: preferences.workload === 'creation' ? 'content_creation' : preferences.workload,
     minimum_storage_gb: Number(preferences.storageGb),
-    wifi_preference: preferences.wifiRequired ? 'required' : 'any',
+    wifi_preference: 'any',
     ...(preferences.workload === 'gaming' ? { gaming_resolution: preferences.resolution === '4K' ? '4k' : preferences.resolution } : {}),
   }
 }

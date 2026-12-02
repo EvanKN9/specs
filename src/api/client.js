@@ -85,6 +85,7 @@ export const api = {
   listAllComponents,
   getComponent(id) { return apiRequest(`/components/${id}`) },
   recommend(preferences) { return apiRequest('/builds/recommend', { method: 'POST', body: JSON.stringify(preferences) }) },
+  advise(prompt) { return apiRequest('/advisor', { method: 'POST', body: JSON.stringify({ prompt }) }) },
   checkCompatibility(componentIds) { return apiRequest('/compatibility/check', { method: 'POST', body: JSON.stringify({ component_ids: componentIds }) }) },
 }
 
