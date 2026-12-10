@@ -20,7 +20,7 @@ from ..app.repositories.components import ComponentRepository
 
 DATASET_URL = "https://techfuelhq.com/data/pc-builder-parts.json"
 DATASET_NAME = "TechFuelHQ PC Builder Parts Dataset"
-EXPECTED_DATABASE = "specs_dev"
+EXPECTED_LOCAL_DATABASES = frozenset({"specs_dev", "specs_integration_dev"})
 CATEGORY_MAP = {
     "cpu": ComponentCategory.CPU,
     "gpu": ComponentCategory.GPU,
@@ -117,7 +117,7 @@ def database_url_target(database_url: str | None = None):
 def validate_database_target(database_url: str | None = None) -> None:
     """Allow only the local development DB or the Supabase Session pooler."""
     target = database_url_target(database_url)
-    if target.database == EXPECTED_DATABASE:
+    if target.database in EXPECTED_LOCAL_DATABASES:
         return
     if (
         target.database == "postgres"
@@ -127,7 +127,7 @@ def validate_database_target(database_url: str | None = None) -> None:
     ):
         return
     raise RuntimeError(
-        "Refusing import: configured database must be local specs_dev or the Supabase "
+        "Refusing import: configured database must be local specs_dev/specs_integration_dev or the Supabase "
         "Session pooler database postgres on port 5432."
     )
 

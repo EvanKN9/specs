@@ -8,6 +8,7 @@ from backend.app.application.advisor import (
     AdvisorResponse,
     GeminiAdvisorService,
 )
+import backend.app.application.advisor as advisor_module
 from backend.app.application.recommendation_tool import RecommendationToolResult
 from backend.app.api import advisor as advisor_api
 from backend.app.config import Settings
@@ -97,6 +98,41 @@ def test_advisor_defaults_to_deterministic_explanation_with_one_gemini_call() ->
     assert "recommend_build" in str(models.calls[0]["config"])
 
 
+def test_default_client_factory_configures_bounded_provider_retries(monkeypatch) -> None:
+    captured = {}
+
+    class FakeHttpOptions:
+        def __init__(self, **kwargs):
+            captured["http_options"] = kwargs
+
+    class FakeRetryOptions:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    class FakeGenai:
+        @staticmethod
+        def Client(**kwargs):
+            captured["client"] = kwargs
+            return object()
+
+    monkeypatch.setattr(advisor_module, "genai", FakeGenai)
+    monkeypatch.setattr(
+        advisor_module,
+        "types",
+        SimpleNamespace(HttpOptions=FakeHttpOptions, HttpRetryOptions=FakeRetryOptions),
+    )
+
+    advisor_module._default_client_factory("<REDACTED>", 20_000)
+
+    options = captured["http_options"]
+    retry_options = options["retry_options"]
+    assert options["timeout"] == 20_000
+    assert retry_options.attempts == 3
+    assert retry_options.http_status_codes == [503, 504]
+    assert retry_options.initial_delay == 0.5
+    assert retry_options.max_delay == 4.0
+
+
 def test_advisor_can_opt_in_to_gemini_explanation() -> None:
     models = FakeModels([
         function_call_response(),
@@ -154,10 +190,17 @@ def test_advisor_returns_infeasible_tool_result_without_model_claims() -> None:
 @pytest.mark.parametrize("failure", [RuntimeError("provider failed"), TimeoutError("timed out")])
 def test_advisor_hides_provider_failures(failure) -> None:
     models = FakeModels(error=failure)
+    called = False
+
+    def runner(arguments, session):
+        nonlocal called
+        called = True
+        return compatible_result()
+
     service = GeminiAdvisorService(
         settings=settings(),
         client_factory=lambda api_key, timeout_ms: FakeClient(models),
-        recommendation_runner=lambda arguments, session: compatible_result(),
+        recommendation_runner=runner,
     )
 
     result = service.advise("gaming PC", object())
@@ -165,6 +208,7 @@ def test_advisor_hides_provider_failures(failure) -> None:
     assert result.status == "unavailable"
     assert result.message == "The advisor is temporarily unavailable."
     assert "provider failed" not in result.model_dump_json()
+    assert not called
 
 
 def test_advisor_handles_missing_credentials_without_client_call() -> None:
@@ -208,7 +252,15 @@ def test_advisor_endpoint_exposes_validated_contract(monkeypatch) -> None:
     app.dependency_overrides[get_session] = override_session
     try:
         client = TestClient(app)
-        assert client.post("/api/v1/advisor", json={"prompt": "gaming PC"}).status_code == 200
+        unavailable = client.post("/api/v1/advisor", json={"prompt": "gaming PC"})
+        assert unavailable.status_code == 200
+        assert unavailable.json() == {
+            "status": "unavailable",
+            "message": "The advisor is temporarily unavailable.",
+            "recommendation": None,
+            "explanation": None,
+            "explanation_source": None,
+        }
         assert client.post("/api/v1/advisor", json={"prompt": ""}).status_code == 422
     finally:
         app.dependency_overrides.clear()

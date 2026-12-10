@@ -25,6 +25,10 @@ except ImportError:  # pragma: no cover - declared dependency is required at run
 logger = logging.getLogger(__name__)
 TOOL_NAME = "recommend_build"
 MAX_EXPLANATION_LENGTH = 1200
+GEMINI_RETRY_ATTEMPTS = 3
+GEMINI_RETRY_INITIAL_DELAY_SECONDS = 0.5
+GEMINI_RETRY_MAX_DELAY_SECONDS = 4.0
+GEMINI_RETRY_STATUS_CODES = [503, 504]
 
 
 class AdvisorRequest(BaseModel):
@@ -48,7 +52,15 @@ def _default_client_factory(api_key: str, timeout_ms: int) -> Any:
         raise RuntimeError("google-genai is not installed")
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=timeout_ms),
+        http_options=types.HttpOptions(
+            timeout=timeout_ms,
+            retry_options=types.HttpRetryOptions(
+                attempts=GEMINI_RETRY_ATTEMPTS,
+                initial_delay=GEMINI_RETRY_INITIAL_DELAY_SECONDS,
+                max_delay=GEMINI_RETRY_MAX_DELAY_SECONDS,
+                http_status_codes=GEMINI_RETRY_STATUS_CODES,
+            ),
+        ),
     )
 
 

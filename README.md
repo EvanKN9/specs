@@ -1,110 +1,100 @@
-# SPECS
+# SPECS — PC Build Optimization System
 
-SPECS is an interactive React/Vite proof-of-concept (OPTION 2) for CS4800
-Software Engineering class project.
+SPECS is a web application for planning, evaluating, and saving personal-computer builds. It helps a user move from a natural-language build goal or budget to a concrete component configuration, while making compatibility constraints visible before parts are selected or replaced.
 
-The prototype demonstrates a guided PC-building workflow:
+This repository contains the integrated CS 4800 implementation for Fall 2026. It is a local development and evaluation system, not a publicly deployed or production-certified service.
 
-1. Define a build brief
-2. Generate a recommended configuration
-3. Inspect compatibility
-4. Replace components
-5. Review the effects of component changes
+## What is implemented
 
-## Running the Prototype
+- **Component catalog** — Browse the imported PC component catalog by hardware category.
+- **Manual PC Builder** — Select, replace, compare, and review components in a guided build workflow.
+- **Compatibility validation** — Check selected hardware against the implemented compatibility rules and surface validation errors.
+- **Budget-based recommendations** — Generate deterministic configurations from a build brief and budget constraints.
+- **Gemini AI Advisor** — Interpret a natural-language request and call the deterministic recommendation tool; optionally request a bounded explanation from Gemini.
+- **Supabase authentication** — Sign up, sign in, sign out, and maintain an authenticated browser session through Supabase.
+- **Saved builds** — Persist authenticated builds in PostgreSQL, reload them after refresh, rename or update them, import builds, and delete builds.
 
-Requirements:
-- Node.js
-- npm
+The verified local catalog contains 132 components. Component prices are illustrative dataset values and should not be treated as live retail prices.
 
-Install dependencies:
+## Architecture
 
-```bash
-npm install
+The React/Vite frontend communicates with the FastAPI backend through the `/api` proxy. FastAPI uses SQLAlchemy for PostgreSQL access, Alembic for schema migrations, and a repository/service boundary for catalog, compatibility, recommendation, authentication, and saved-build operations.
+
+The Gemini Advisor is an interpretation layer. Gemini translates the user’s natural-language request into a structured recommendation-tool call and may provide an explanation. The deterministic optimizer and compatibility engine remain responsible for selecting components, calculating the build result, and validating compatibility. Gemini does not replace those deterministic checks.
+
+```text
+React/Vite frontend
+        │
+        ▼
+FastAPI API ── SQLAlchemy ── PostgreSQL
+     │
+     ├── Supabase JWT verification
+     ├── deterministic optimizer and compatibility engine
+     └── Gemini Advisor interpretation/explanation boundary
 ```
 
-## Start Development Server
+## Technology stack
 
-```bash
-npm run dev
-```
+- React and Vite
+- FastAPI and Python
+- PostgreSQL
+- SQLAlchemy and Alembic
+- Supabase Authentication
+- Google Gemini API
+- Vitest, Testing Library, pytest, and Playwright
 
-## Running locally
+## Local setup
 
-Use two PowerShell terminals from the repository root. The frontend proxies `/api`
-requests to the backend, so both processes must be running.
+Use the verified setup instructions in [BUILD_AND_DEPLOYMENT.md](docs/final-submission/BUILD_AND_DEPLOYMENT.md). They cover prerequisites, the disposable local PostgreSQL database, environment-variable names, Alembic migrations, catalog import, backend and frontend startup, automated tests, and troubleshooting.
 
-Terminal 1 — FastAPI:
+At a high level:
 
-```powershell
-backend\.venv\Scripts\python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
-```
+1. Install Node.js/npm and use the existing Python virtual environment under `backend/.venv`.
+2. Configure `backend/.env` locally with the required database, Supabase, and Gemini settings. Do not commit that file or its credentials.
+3. Verify the target is the disposable local database `127.0.0.1:5432/specs_integration_dev`.
+4. Apply migrations and import the catalog.
+5. Start FastAPI on `127.0.0.1:8000` and Vite on `127.0.0.1:5173`.
 
-Verify it at http://127.0.0.1:8000/api/v1/health.
+The complete commands and safety checks are maintained in the linked build guide.
 
-Terminal 2 — Vite:
+## Testing
 
-```powershell
-npm run dev
-```
+The final documentation package records the verified automated evidence:
 
-If Vite reports `Error: connect ECONNREFUSED 127.0.0.1:8000` for an `/api` request,
-FastAPI is not listening on port 8000. Start Terminal 1 and check the health URL before
-reloading the frontend.
+- 84 backend tests passed.
+- 22 frontend tests passed.
+- 10 safe Playwright tests passed using mocked authentication/API responses or signed-out behavior.
 
-When FastAPI is run with `--reload`, requests already in flight can briefly fail while
-the worker restarts. The frontend shows “Can't reach the server. Check that the backend
-is running.” and its Retry action recovers after the health URL is available again.
+Live Supabase account flows, authenticated persistence, and successful Gemini generation are documented separately as manual verification items. They are not included in the automated totals. Run the documented test commands only with appropriate local configuration and approved credentials.
 
-## Browser tests
+## Documentation
 
-The browser suite starts the backend and frontend when their ports are free. Traces,
-videos, and automatic failure screenshots are disabled. Explicit screenshots mask
-account fields; the contact sheet and redacted server logs are in `e2e-artifacts/`.
+The complete CS 4800 submission package is in [`docs/final-submission/`](docs/final-submission/):
 
-```powershell
-npm install
-$env:PLAYWRIGHT_BROWSERS_PATH = '0'
-npx playwright install chromium
-npm run test:e2e
-```
+- [Project Charter](docs/final-submission/01_SPECS_Project_Charter.pdf)
+- [Software Requirements Specification](docs/final-submission/02_SPECS_Software_Requirements_Specification.pdf)
+- [Use-Case Specification](docs/final-submission/03_SPECS_Use_Case_Specification.pdf)
+- [Software Design Specification](docs/final-submission/04_SPECS_Software_Design_Specification.pdf)
+- [Test Plan and Traceability](docs/final-submission/05_SPECS_Test_Plan_and_Traceability.pdf)
+- [Test Cases](docs/final-submission/06_SPECS_Test_Cases.pdf)
+- [Test Results](docs/final-submission/07_SPECS_Test_Results.pdf)
+- [Release Notes](docs/final-submission/08_SPECS_Release_Notes.pdf)
+- [Submission Checklist](docs/final-submission/09_SPECS_Submission_Checklist.pdf)
+- [Editable documents and workbooks](docs/final-submission/)
 
-The `frontend-*` journeys use a mocked account and API and never write Supabase data.
-The live public API test reads the real catalog through the Vite proxy. Set
-`TEST_USER_A_EMAIL` and `TEST_USER_A_PASSWORD` in the environment launching the tests,
-or in `e2e/.env.local` (the runner checks that Git ignores it). Live tests fail rather
-than use mocks when credentials are missing. They delete only builds they created
-and do not write tokens or browser session state to artifacts. Optional
-`TEST_USER_B_EMAIL` and `TEST_USER_B_PASSWORD` enable cross-user isolation checks.
+## Known limitations
 
-For an isolated run with owned server logs while existing development servers are running:
+- The catalog is a fixed imported dataset; prices are illustrative rather than live market data.
+- Compatibility validation covers the rules implemented in the current engine, not every physical, firmware, thermal, electrical, or vendor-specific constraint.
+- Gemini availability depends on provider credentials, quota, model availability, and network conditions. Transient provider failures are surfaced as a bounded unavailable response.
+- Cross-user security isolation and some live authenticated flows remain manual or unverified evidence items.
+- No production deployment, production monitoring, operational backup process, or production security certification is claimed.
+- Planned or partially implemented requirements remain identified as such in the requirements and traceability documents.
 
-```powershell
-$env:E2E_OWN_SERVERS = '1'
-$env:E2E_BACKEND_PORT = '8001'
-$env:E2E_FRONTEND_PORT = '5174'
-npm run test:e2e
-```
+## Team
 
-To run only the real Supabase API and account journeys, with no mocked responses,
-set the same isolated-port variables above and run:
+**Evan Nguyen** and **Hong An Tran**  \
+CS 4800 · Fall 2026 · Prof. Zaidi  \
+Final submission: December 11, 2026
 
-```powershell
-$env:E2E_LIVE_ONLY = '1'
-npm run test:e2e
-```
-
-The API test first checks the project JWKS, authenticated/anonymous saved-builds
-responses, and the test user's database row. The browser journey then checks real
-login, saves, edits, comparison, import, persistence, and cleanup. Redacted evidence
-is in `e2e-artifacts/real-auth-api.json` and `real-account-summary.json`.
-
-## Supabase email confirmation
-
-When email confirmation is enabled, Supabase's default email service only delivers to
-team addresses and is capped at two messages per hour. Configure custom SMTP before
-turning confirmation back on for general users.
-
-## Backend setup
-
-The first FastAPI backend milestone and its exact Windows PowerShell setup, run, and test commands are documented in [backend/README.md](backend/README.md).
+The release documentation records contribution evidence from the repository history without assigning unsupported formal roles.

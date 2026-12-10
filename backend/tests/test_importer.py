@@ -179,6 +179,9 @@ def test_import_fails_loudly_for_missing_or_duplicate_source_keys() -> None:
 def test_import_target_allows_only_local_or_supabase_session_pooler() -> None:
     validate_database_target("postgresql+psycopg://user:password@localhost:5432/specs_dev")
     validate_database_target(
+        "postgresql+psycopg://user:password@localhost:5432/specs_integration_dev"
+    )
+    validate_database_target(
         "postgresql+psycopg://user:password@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
     )
 
