@@ -6,12 +6,12 @@ from functools import lru_cache
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..config import Settings
+from ..config import Settings, normalize_database_url
 
 
 def get_database_url(settings: Settings | None = None) -> str:
     """Return the configured database URL without logging or exposing it."""
-    database_url = (settings or Settings.from_environment()).database_url
+    database_url = normalize_database_url((settings or Settings.from_environment()).database_url)
     if not database_url:
         raise RuntimeError(
             "DATABASE_URL is required for database operations. "

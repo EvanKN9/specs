@@ -7,15 +7,22 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test src/api/mappers.test.js src/logic/navigation.test.js src/logic/buildMetrics.test.js",
+    "test": "node --test src/api/mappers.test.js src/api/advisor.test.js src/logic/navigation.test.js src/logic/buildMetrics.test.js src/logic/appState.test.js",
+    "test:ui": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.57.0",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
@@ -23,6 +30,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
     "globals": "^17.12.0",
-    "vite": "^8.3.0"
+    "jsdom": "29.1.1",
+    "vite": "^8.3.0",
+    "vitest": "5.1.2"
   }
 }

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
+from uuid import UUID, uuid5
 
 from sqlalchemy.engine import make_url
 from sqlalchemy import select
@@ -19,7 +20,7 @@ from ..app.repositories.components import ComponentRepository
 
 DATASET_URL = "https://techfuelhq.com/data/pc-builder-parts.json"
 DATASET_NAME = "TechFuelHQ PC Builder Parts Dataset"
-EXPECTED_DATABASE = "specs_dev"
+EXPECTED_LOCAL_DATABASES = frozenset({"specs_dev", "specs_integration_dev"})
 CATEGORY_MAP = {
     "cpu": ComponentCategory.CPU,
     "gpu": ComponentCategory.GPU,
@@ -32,6 +33,62 @@ CATEGORY_MAP = {
 SUPPLEMENTAL_DATASET_PATH = Path(__file__).resolve().parents[1] / "data" / "cpu_coolers.json"
 DEMO_PRICING_PATH = Path(__file__).resolve().parents[1] / "data" / "demo_pricing.json"
 IDENTITY_FIELDS = {"id", "vendor", "model", "source", "last_verified"}
+# This is intentionally a fixed, committed namespace.  Component IDs are part of
+# the public API and must remain stable when the catalog is imported into a new
+# database (for example, the Supabase database).
+COMPONENT_ID_NAMESPACE = UUID("4e4b8a1c-5ef2-5f6d-a1a4-3fd1f7d97d73")
+
+
+def component_id_for_source(source_name: str, source_id: str) -> UUID:
+    """Return the stable UUID for a catalog record's source identity."""
+    if not isinstance(source_name, str) or not source_name.strip():
+        raise ValueError("Component source_name must be a non-empty string for a stable import key.")
+    if not isinstance(source_id, str) or not source_id.strip():
+        raise ValueError("Component source_id must be a non-empty string for a stable import key.")
+    return uuid5(COMPONENT_ID_NAMESPACE, f"{source_name}:{source_id}")
+
+
+def validate_source_identities(
+    identities: list[tuple[str, str, str]],
+) -> None:
+    """Fail before writing if a catalog payload has missing or duplicate keys."""
+    seen: dict[str, str] = {}
+    duplicates: list[str] = []
+    for source_name, source_id, location in identities:
+        try:
+            key_id = component_id_for_source(source_name, source_id)
+        except ValueError as error:
+            raise ValueError(f"Missing stable import key at {location}: {error}") from error
+        key = f"{source_name}:{source_id}"
+        if key in seen:
+            duplicates.append(f"{key!r} at {seen[key]} and {location}")
+        else:
+            seen[key] = location
+            # Call the UUID function during validation as well, so a future
+            # change to its constraints cannot bypass this preflight check.
+            assert key_id
+    if duplicates:
+        raise ValueError("Duplicate stable import key(s): " + "; ".join(duplicates))
+
+
+def validate_dataset_source_identities(dataset: dict[str, Any]) -> None:
+    validate_source_identities(
+        [
+            (DATASET_NAME, row.get("id"), f"{category_name}[{index}]")
+            for category_name in CATEGORY_MAP
+            for index, row in enumerate(dataset.get(category_name, []))
+        ]
+    )
+
+
+def validate_supplemental_source_identities(dataset: dict[str, Any]) -> None:
+    dataset_name = dataset.get("dataset_name")
+    validate_source_identities(
+        [
+            (dataset_name, record.get("source_id"), f"supplemental.records[{index}]")
+            for index, record in enumerate(dataset.get("records", []))
+        ]
+    )
 
 
 def load_dataset(input_path: Path | None) -> dict[str, Any]:
@@ -52,13 +109,27 @@ def parse_verified_at(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
-def database_name() -> str | None:
-    return make_url(get_database_url()).database
+def database_url_target(database_url: str | None = None):
+    """Return the configured URL target without exposing credentials."""
+    return make_url(database_url or get_database_url())
 
 
-def validate_database_target() -> None:
-    if database_name() != EXPECTED_DATABASE:
-        raise RuntimeError(f"Refusing import: configured database must be {EXPECTED_DATABASE}.")
+def validate_database_target(database_url: str | None = None) -> None:
+    """Allow only the local development DB or the Supabase Session pooler."""
+    target = database_url_target(database_url)
+    if target.database in EXPECTED_LOCAL_DATABASES:
+        return
+    if (
+        target.database == "postgres"
+        and target.host is not None
+        and target.host.endswith(".pooler.supabase.com")
+        and target.port == 5432
+    ):
+        return
+    raise RuntimeError(
+        "Refusing import: configured database must be local specs_dev/specs_integration_dev or the Supabase "
+        "Session pooler database postgres on port 5432."
+    )
 
 
 def make_component(
@@ -78,6 +149,7 @@ def make_component(
     }
     specifications["_dataset_category"] = category_name
     return Component(
+        id=component_id_for_source(DATASET_NAME, source_id),
         category=category,
         manufacturer=manufacturer,
         model_name=model_name,
@@ -95,15 +167,18 @@ def make_component(
 
 
 def make_supplemental_component(record: dict[str, Any], dataset: dict[str, Any]) -> Component:
+    source_name = dataset.get("dataset_name")
+    source_id = record.get("source_id")
     return Component(
+        id=component_id_for_source(source_name, source_id),
         category=ComponentCategory.CPU_COOLER,
         manufacturer=record["manufacturer"],
         model_name=record["model_name"],
         specifications={**record["specifications"], "_supplemental_dataset": dataset["dataset_name"]},
         price=None,
         currency="USD",
-        source_name=dataset["dataset_name"],
-        source_id=record["source_id"],
+        source_name=source_name,
+        source_id=source_id,
         source_url=record["source_url"],
         source_updated_at=parse_verified_at(record.get("verified_at")),
         source_attribution=dataset.get("attribution"),
@@ -127,6 +202,7 @@ def missing_field_report(dataset: dict[str, Any]) -> dict[str, dict[str, int]]:
 
 
 def import_dataset(dataset: dict[str, Any], session: Session) -> dict[str, Any]:
+    validate_dataset_source_identities(dataset)
     repository = ComponentRepository()
     metadata = dataset.get("_meta", {})
     counts: Counter[str] = Counter()
@@ -167,6 +243,7 @@ def import_dataset(dataset: dict[str, Any], session: Session) -> dict[str, Any]:
 
 
 def import_supplemental_dataset(dataset: dict[str, Any], session: Session) -> dict[str, int]:
+    validate_supplemental_source_identities(dataset)
     repository = ComponentRepository()
     created = 0
     updated = 0
